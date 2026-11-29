@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>모션 패드</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{--bg:#0d1226;--card:#1d2547;--line:#34407a;--mute:#9aa6d8;--c:#ffd43b}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:#fff;font-family:"Pretendard","Noto Sans KR",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+body{display:flex;flex-direction:column;min-height:100vh;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+h1{margin:0 0 4px;font-size:28px;font-weight:900}
+p{margin:0;color:var(--mute);line-height:1.55;font-size:15px}
+a{color:var(--mute);font-size:14px;text-decoration:none}
+.box{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+input{width:100%;font-size:44px;font-weight:900;text-align:center;letter-spacing:10px;background:#0d1226;color:#fff;border:2px solid var(--line);border-radius:14px;padding:10px 0}
+button{font:inherit;color:#fff;background:#2a3566;border:0;border-radius:14px;padding:14px 18px;font-size:18px;font-weight:800}
+button.main{background:var(--c);color:#1a1500;width:100%;font-size:22px;padding:16px;margin-top:12px}
+button:active{transform:scale(.97)}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+#play{display:none;flex:1;flex-direction:column}
+#who{font-size:26px;font-weight:900}
+#mode{font-size:16px;color:var(--mute);margin-top:4px;min-height:24px}
+.meter{height:16px;background:#0d1226;border-radius:8px;overflow:hidden;margin-top:8px}
+.meter i{display:block;height:100%;width:0;background:#51e08a}
+.meter.g i{background:#4dabff}
+.lab{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:12px}
+#big{flex:1;display:flex;align-items:center;justify-content:center;font-size:64px;font-weight:900;text-align:center;min-height:120px;transition:transform .1s}
+#msg{min-height:22px;color:#ffb3b3;font-size:14px;margin-top:10px;line-height:1.5}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#555;margin-right:6px}
+.dot.on{background:#51e08a}
+</style></head><body>
+<a href="index.html">← 게임 선택</a>
+<h1>📱 모션 패드</h1>
+<p>이 폰이 컨트롤러가 돼요. TV·빔·다른 폰에서 <b>arena.html</b>을 열고 화면의 4자리 코드를 넣어요.</p>
+
+<div id="join">
+  <div class="box">
+    <input id="code" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off">
+    <button class="main" id="go">연결하고 센서 켜기</button>
+    <div id="msg"></div>
+  </div>
+  <div class="box"><p>· 같은 기기 테스트: 코드에 <b>0</b>을 넣고 다른 탭에서 arena.html을 열어요.<br>· 달리기 모드는 폰을 손에 쥐거나 주머니에 넣고 제자리에서 뛰어요.<br>· 칼·테니스 모드는 폰을 쥐고 휘둘러요. 화면 가리키는 방향이 커서가 돼요.</p></div>
+</div>
+
+<div id="play">
+  <div class="box">
+    <div id="who">연결 중…</div>
+    <div id="mode"></div>
+    <div class="lab"><span>움직임(가속)</span><span id="av">0</span></div><div class="meter"><i id="am"></i></div>
+    <div class="lab"><span>회전(휘두르기)</span><span id="gv">0</span></div><div class="meter g"><i id="gm"></i></div>
+    <div class="lab"><span>민감도</span><span id="sv">3</span></div>
+    <div class="row"><button id="sm">− 둔하게</button><button id="sp">+ 예민하게</button></div>
+    <div class="row" style="margin-top:8px"><button id="cal">🎯 중앙 맞추기</button><button id="tst">테스트 점프</button></div>
+  </div>
+  <div id="big">대기 중</div>
+  <p style="text-align:center"><span class="dot" id="dot"></span><span id="net">연결 안 됨</span></p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search);
+const S=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
+let pid=S('jdm_pid');if(!pid){pid=Math.random().toString(36).slice(2,9);S('jdm_pid',pid)}
+$('code').value=q.get('c')||S('jdm_code')||'';
+let sens=+S('jdm_sens')||3,mode='lobby',me=null,sendFn=null,connected=false,peer=null,conn=null,bc=null,sensorOk=false,lastMotion=0;
+$('sv').textContent=sens;
+
+/* ---------- 연결 ---------- */
+function send(m){try{if(sendFn)sendFn(m)}catch(e){}}
+function setNet(ok,t){connected=ok;$('dot').classList.toggle('on',ok);$('net').textContent=t}
+function onMsg(m){
+  if(m.t==='welcome'){me=m;mode=m.mode;$('who').innerHTML='<span style="color:'+m.color+'">●</span> 플레이어 '+(m.i+1);showMode()}
+  else if(m.t==='mode'){mode=m.mode;showMode();cal()}
+  else if(m.t==='buzz'){try{navigator.vibrate&&navigator.vibrate(m.ms||40)}catch(e){}}
+  else if(m.t==='full'){$('who').textContent='방이 가득 찼어요 (최대 4명)'}
+}
+const MODES={lobby:'대기 중 · 모든 동작을 테스트해 볼 수 있어요',run:'🏃 제자리 달리기 — 뛰고, 점프해요',saber:'⚔️ 베기 — 휘둘러서 몬스터를 베요',tennis:'🎾 테니스 — 공이 올 때 휘둘러요'};
+function showMode(){$('mode').textContent=MODES[mode]||''}
+function connect(code){
+  if(code==='0'){ // 같은 기기 테스트
+    bc=new BroadcastChannel('jdm-pad');
+    bc.onmessage=e=>{if(e.data&&e.data.to===pid)onMsg(e.data)};
+    sendFn=m=>bc.postMessage(Object.assign({to:'arena',from:pid},m));
+    setNet(true,'같은 기기 테스트 연결');send({t:'hello',pid,name:'패드'});
+    return;
+  }
+  if(!window.Peer){$('msg').textContent='연결 도구를 못 불러왔어요. 인터넷을 확인해 주세요.';return}
+  setNet(false,'연결 중…');
+  peer=new Peer();
+  peer.on('error',e=>{setNet(false,'연결 실패: '+e.type);$('msg').textContent=e.type==='peer-unavailable'?'코드가 맞는지 확인해 주세요.':'네트워크 오류: '+e.type});
+  peer.on('open',()=>{
+    conn=peer.connect('jdm'+code,{reliable:true});
+    conn.on('open',()=>{sendFn=m=>conn.open&&conn.send(m);setNet(true,'연결됨 · 코드 '+code);send({t:'hello',pid,name:'패드'})});
+    conn.on('data',onMsg);
+    conn.on('close',()=>{setNet(false,'끊김 · 다시 연결 중…');sendFn=null;setTimeout(()=>connect(code),1500)});
+  });
+}
+
+/* ---------- 센서 ---------- */
+let g0=[0,0,9.8],ghave=false;
+let st={sm:0,p1:0,p2:0,lastStep:0,swingOn:false,swingPeak:0,swingT:0,swingStart:null,lastSwing:-1e9,ff:0,spikeT:-1e9,lastJump:-1e9};
+let aim={y:0,p:0},aim0=null,rawAim=null,lastAimSend=0,flashT=0;
+const thrStep=()=>3.6-0.6*sens;          // m/s² (민감도 3 → 1.8)
+const thrSwing=()=>480-60*sens;           // deg/s (민감도 3 → 300)
+function cal(){if(rawAim)aim0={y:rawAim.y,p:rawAim.p};}
+const wrap=a=>{a=(a+540)%360-180;return a};
+function flash(t,c){const b=$('big');b.textContent=t;b.style.color=c||'#fff';b.style.transform='scale(1.15)';clearTimeout(flashT);flashT=setTimeout(()=>{b.style.transform='';b.textContent=mode==='lobby'?'대기 중':'';},260)}
+function curAim(){return rawAim&&aim0?{y:wrap(rawAim.y-aim0.y),p:rawAim.p-aim0.p}:{y:0,p:0}}
+
+addEventListener('deviceorientation',e=>{
+  if(e.alpha==null||e.beta==null)return;
+  const a=e.alpha*Math.PI/180,b=e.beta*Math.PI/180;
+  // 폰 윗면이 가리키는 방향(세계 좌표): v=(-cosβ·sinα, cosβ·cosα, sinβ)
+  const vx=-Math.cos(b)*Math.sin(a),vy=Math.cos(b)*Math.cos(a),vz=Math.sin(b);
+  rawAim={y:Math.atan2(vx,vy)*180/Math.PI,p:Math.asin(Math.max(-1,Math.min(1,vz)))*180/Math.PI};
+  if(!aim0)aim0={y:rawAim.y,p:rawAim.p};
+  aim=curAim();
+  const now=performance.now();
+  if(connected&&mode!=='run'&&now-lastAimSend>50){lastAimSend=now;send({t:'aim',y:+aim.y.toFixed(1),p:+aim.p.toFixed(1)})}
+});
+
+addEventListener('devicemotion',e=>{
+  const now=performance.now();lastMotion=now;sensorOk=true;
+  const ag=e.accelerationIncludingGravity,al=e.acceleration,r=e.rotationRate;
+  let gm=0,lm=0,rm=0;
+  if(ag&&ag.x!=null){
+    gm=Math.hypot(ag.x,ag.y,ag.z);
+    if(al&&al.x!=null)lm=Math.hypot(al.x,al.y,al.z);
+    else{ // 중력 제거(고역통과)
+      if(!ghave){g0=[ag.x,ag.y,ag.z];ghave=true}
+      g0=g0.map((v,i)=>v*.92+[ag.x,ag.y,ag.z][i]*.08);
+      lm=Math.hypot(ag.x-g0[0],ag.y-g0[1],ag.z-g0[2]);
+    }
+  }else if(al&&al.x!=null){lm=Math.hypot(al.x,al.y,al.z);gm=9.8}
+  if(r&&r.alpha!=null)rm=Math.hypot(r.alpha,r.beta,r.gamma);
+  $('av').textContent=lm.toFixed(1);$('am').style.width=Math.min(100,lm/20*100)+'%';
+  $('gv').textContent=Math.round(rm);$('gm').style.width=Math.min(100,rm/800*100)+'%';
+
+  const runOn=mode==='run'||mode==='lobby',swingOn=mode==='saber'||mode==='tennis'||mode==='lobby';
+
+  /* 걸음: 가속 피크 */
+  const s=st.sm=st.sm*.4+lm*.6;
+  if(runOn&&st.p1>st.p2&&st.p1>=s&&st.p1>thrStep()&&now-st.lastStep>200&&now-st.lastJump>350&&!(mode==='lobby'&&st.swingOn)){
+    st.lastStep=now;send({t:'step',p:+st.p1.toFixed(1)});flash('👣 걸음','#51e08a');
+  }
+  st.p2=st.p1;st.p1=s;
+
+  /* 점프: 가속 스파이크 후 자유낙하(무중력) 구간 */
+  if(lm>6)st.spikeT=now;
+  if(gm<4.2){st.ff+=1}else{
+    if(runOn&&st.ff>=3&&now-st.spikeT<500&&now-st.lastJump>700){st.lastJump=now;send({t:'jump'});flash('🦘 점프','#ffd43b')}
+    st.ff=0;
+  }
+
+  /* 휘두르기: 자이로 피크 (회전이 없는 기기는 가속으로 대체) */
+  const sv=rm>0?rm:lm*40,th=rm>0?thrSwing():thrSwing()*1.2;
+  if(swingOn&&now-st.lastSwing>320){
+    if(!st.swingOn&&sv>th){st.swingOn=true;st.swingPeak=sv;st.swingT=now;st.swingStart=curAim()}
+    else if(st.swingOn){
+      st.swingPeak=Math.max(st.swingPeak,sv);
+      if(sv<st.swingPeak*.45||now-st.swingT>500){
+        st.swingOn=false;st.lastSwing=now;const a1=curAim(),a0=st.swingStart||a1;
+        send({t:'swing',p:Math.round(st.swingPeak),y0:+a0.y.toFixed(1),p0:+a0.p.toFixed(1),y1:+a1.y.toFixed(1),p1:+a1.p.toFixed(1)});
+        flash('⚔️ 휘두름','#ff4d6d');try{navigator.vibrate&&navigator.vibrate(25)}catch(e){}
+      }
+    }
+  }else if(st.swingOn&&now-st.lastSwing<=320)st.swingOn=false;
+});
+
+/* ---------- 시작 ---------- */
+async function askPerm(){
+  let ok=true;
+  for(const C of [window.DeviceMotionEvent,window.DeviceOrientationEvent]){
+    if(C&&typeof C.requestPermission==='function'){try{const r=await C.requestPermission();if(r!=='granted')ok=false}catch(e){ok=false}}
+  }
+  return ok;
+}
+$('go').onclick=async()=>{
+  const code=$('code').value.trim();
+  if(!/^\d{1,4}$/.test(code)){$('msg').textContent='화면에 보이는 4자리 코드를 넣어 주세요. (같은 기기 테스트는 0)';return}
+  if(!window.isSecureContext){$('msg').textContent='센서는 https 주소에서만 켜져요.'}
+  const ok=await askPerm();
+  if(!ok){$('msg').textContent='모션 센서 사용을 허용해 주세요. (iPhone은 설정 → Safari → 모션 및 방향 접근)';return}
+  S('jdm_code',code);
+  $('join').style.display='none';$('play').style.display='flex';
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}
+  showMode();connect(code);
+  setTimeout(()=>{if(!sensorOk)$('big').innerHTML='<span style="font-size:18px;color:#ffb3b3">센서 값이 안 들어와요.<br>PC이거나 브라우저 설정에서<br>모션 센서가 꺼져 있을 수 있어요.</span>'},2500);
+};
+$('sm').onclick=()=>{sens=Math.max(1,sens-1);S('jdm_sens',sens);$('sv').textContent=sens};
+$('sp').onclick=()=>{sens=Math.min(5,sens+1);S('jdm_sens',sens);$('sv').textContent=sens};
+$('cal').onclick=()=>{cal();flash('🎯 중앙','#4dabff')};
+$('tst').onclick=()=>{send({t:'jump'});flash('🦘 점프','#ffd43b')};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){try{navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}catch(e){}}});
+</script></body></html>
