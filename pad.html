@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>모션 패드</title>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="fxkit.js"></script>
 <style>
 :root{--bg:#0d1226;--card:#1d2547;--line:#34407a;--mute:#9aa6d8;--c:#ffd43b}
 *{box-sizing:border-box}
@@ -29,6 +30,13 @@ button:active{transform:scale(.97)}
 #msg{min-height:22px;color:#ffb3b3;font-size:14px;margin-top:10px;line-height:1.5}
 .dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#555;margin-right:6px}
 .dot.on{background:#51e08a}
+#mg{display:none;flex-direction:column;gap:10px;margin-top:12px}
+.elrow{display:flex;gap:8px;align-items:center}.elrow button{flex:none;width:64px;padding:12px 0}
+#elname{flex:1;text-align:center;font-size:24px;font-weight:900;border:3px solid var(--line);border-radius:14px;padding:10px 0;transition:color .2s,border-color .2s}
+#fire{height:min(30vh,240px);border-radius:24px;font-size:26px;font-weight:900;background:#2a3566;border:4px solid var(--line);touch-action:none;transition:transform .08s,box-shadow .1s}
+#fire.on{transform:scale(.97)}
+.vt{display:flex;gap:6px;align-items:center}.vt button{flex:1;font-size:14px;padding:10px 0}#hgv{flex:none;width:64px;text-align:center;font-size:15px;color:var(--mute)}
+.mgm #play>.box .lab,.mgm #play>.box .meter,.mgm #play>.box .row{display:none}.mgm #big{flex:none;min-height:56px;font-size:30px}
 </style></head><body>
 <a href="index.html">← 게임 선택</a>
 <h1>📱 모션 패드</h1>
@@ -53,6 +61,12 @@ button:active{transform:scale(.97)}
     <div class="row"><button id="sm">− 둔하게</button><button id="sp">+ 예민하게</button></div>
     <div class="row" style="margin-top:8px"><button id="cal">🎯 중앙 맞추기</button><button id="tst">테스트 점프</button></div>
   </div>
+  <div id="mg">
+    <div class="elrow"><button id="elp">◀</button><div id="elname">불꽃</div><button id="eln">▶</button></div>
+    <button id="fire">🔮 누르고 충전<br><small style="font-size:14px;color:#9aa6d8">떼면 발사 · 휘둘러도 발사</small></button>
+    <div class="vt"><button id="v1">진동 약</button><button id="v2">진동 중</button><button id="v3">진동 강</button></div>
+    <div class="vt"><button id="hgm">세기 −</button><div id="hgv">1.4x</div><button id="hgp">세기 +</button></div>
+  </div>
   <div id="big">대기 중</div>
   <p style="text-align:center"><span class="dot" id="dot"></span><span id="net">연결 안 됨</span></p>
 </div>
@@ -63,20 +77,36 @@ const q=new URLSearchParams(location.search);
 const S=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}};
 let pid=S('jdm_pid');if(!pid){pid=Math.random().toString(36).slice(2,9);S('jdm_pid',pid)}
 $('code').value=q.get('c')||S('jdm_code')||'';
-let sens=+S('jdm_sens')||3,mode='lobby',me=null,sendFn=null,connected=false,peer=null,conn=null,bc=null,sensorOk=false,lastMotion=0;
+let sens=+S('jdm_sens')||3,mode='lobby',sel='lobby',el={ty:'FIRE',ko:'불꽃',col:'#ff7a2a'},chgOn=false,chgT=0,chgLv=1,chgIv=0,me=null,sendFn=null,connected=false,peer=null,conn=null,bc=null,sensorOk=false,lastMotion=0;
 $('sv').textContent=sens;
 
 /* ---------- 연결 ---------- */
 function send(m){try{if(sendFn)sendFn(m)}catch(e){}}
 function setNet(ok,t){connected=ok;$('dot').classList.toggle('on',ok);$('net').textContent=t}
 function onMsg(m){
-  if(m.t==='welcome'){me=m;mode=m.mode;$('who').innerHTML='<span style="color:'+m.color+'">●</span> 플레이어 '+(m.i+1);showMode()}
-  else if(m.t==='mode'){mode=m.mode;showMode();cal()}
+  if(m.t==='welcome'){me=m;mode=m.mode;sel=m.sel||mode;if(m.ty)setEl(m);$('who').innerHTML='<span style="color:'+m.color+'">●</span> 플레이어 '+(m.i+1);showMode()}
+  else if(m.t==='mode'){mode=m.mode;sel=m.sel||mode;if(mode!=='magic')stopCharge();showMode();cal()}
+  else if(m.t==='el'){setEl(m)}
+  else if(m.t==='hap'){HAP.play(m.k,m)}
+  else if(m.t==='boss'){const e=$('elname');if(e){let h=document.getElementById('bossHint');if(!h){h=document.createElement('div');h.id='bossHint';h.style.cssText='font:700 13px sans-serif;text-align:center;margin-top:6px';e.parentNode.parentNode.insertBefore(h,e.parentNode.nextSibling)}h.innerHTML=m.weak.length?'⚠ 보스 약점: '+m.weak.map(w=>'<span style="color:'+w.col+'">'+w.ko+'</span>').join(' · '):'';clearTimeout(h._t);h._t=setTimeout(()=>h.innerHTML='',m.ms||12000);HAP.play('lv',{lv:3})}}
   else if(m.t==='buzz'){try{navigator.vibrate&&navigator.vibrate(m.ms||40)}catch(e){}}
   else if(m.t==='full'){$('who').textContent='방이 가득 찼어요 (최대 4명)'}
 }
-const MODES={lobby:'대기 중 · 모든 동작을 테스트해 볼 수 있어요',run:'🏃 제자리 달리기 — 뛰고, 점프해요',saber:'⚔️ 베기 — 휘둘러서 몬스터를 베요',tennis:'🎾 테니스 — 공이 올 때 휘둘러요'};
-function showMode(){$('mode').textContent=MODES[mode]||''}
+const MODES={magic:'🔮 마법 사격 — 조준하고 눌러서 충전, 떼면 발사',lobby:'대기 중 · 모든 동작을 테스트해 볼 수 있어요',run:'🏃 제자리 달리기 — 뛰고, 점프해요',saber:'⚔️ 베기 — 휘둘러서 몬스터를 베요',tennis:'🎾 테니스 — 공이 올 때 휘둘러요'};
+function showMode(){$('mode').textContent=MODES[mode]||'';const mg=(mode==='magic'||(mode==='lobby'&&sel==='magic'));$('mg').style.display=mg?'flex':'none';document.body.classList.toggle('mgm',mg);if(mode==='magic')$('big').style.fontSize='34px'}
+function setEl(m){el={ty:m.ty,ko:m.ko,col:m.col};$('elname').textContent=m.ko;$('elname').style.color=m.col;$('elname').style.borderColor=m.col}
+/* ---------- 충전 버튼 + 진동 ---------- */
+function lvNow(){const t=(performance.now()-chgT)/1000;return 1+(t>.55)+(t>1.3)}
+function startCharge(){if(chgOn)return;chgOn=true;chgT=performance.now();chgLv=1;$('fire').classList.add('on');send({t:'cs'});HAP.vib(HAP.pat('charge',{lv:1}));
+  chgIv=setInterval(()=>{const lv=lvNow();if(lv!==chgLv){chgLv=lv;HAP.vib(HAP.pat('lv',{lv}));setTimeout(()=>HAP.vib(HAP.pat('charge',{lv})),lv>2?200:120);$('fire').style.boxShadow='0 0 40px '+el.col}else HAP.vib(HAP.pat('charge',{lv}))},340)}
+function stopCharge(){if(!chgOn)return;chgOn=false;clearInterval(chgIv);$('fire').classList.remove('on');$('fire').style.boxShadow='';return chgLv}
+function endCharge(){if(!chgOn)return;const lv=stopCharge();HAP.stop();send({t:'ce'});setTimeout(()=>{HAP.play('cast',{ty:el.ty,lv});flash(lv>2?'💥 MAX':lv>1?'✨ LV2':'🔮','#fff')},20)}
+const fb=$('fire');fb.addEventListener('pointerdown',e=>{e.preventDefault();fb.setPointerCapture&&fb.setPointerCapture(e.pointerId);startCharge()});
+['pointerup','pointercancel'].forEach(ev=>fb.addEventListener(ev,e=>{e.preventDefault();endCharge()}));fb.addEventListener('contextmenu',e=>e.preventDefault());
+$('elp').onclick=()=>{send({t:'el',d:-1});HAP.play('click')};$('eln').onclick=()=>{send({t:'el',d:1});HAP.play('click')};
+const hg=()=>{$('hgv').textContent=HAP.gain.toFixed(2).replace(/0$/,'')+'x'};HAP.gain=+S('jdm_hg')||1.4;hg();
+$('hgm').onclick=()=>{HAP.gain=Math.max(.5,HAP.gain-.25);S('jdm_hg',HAP.gain);hg();HAP.play('cast',{ty:el.ty,lv:2})};$('hgp').onclick=()=>{HAP.gain=Math.min(3,HAP.gain+.25);S('jdm_hg',HAP.gain);hg();HAP.play('cast',{ty:el.ty,lv:2})};
+[['v1',1],['v2',2],['v3',3]].forEach(([id,lv])=>$(id).onclick=()=>HAP.play('cast',{ty:el.ty,lv}));
 function connect(code){
   if(code==='0'){ // 같은 기기 테스트
     bc=new BroadcastChannel('jdm-pad');
@@ -137,7 +167,7 @@ addEventListener('devicemotion',e=>{
   $('av').textContent=lm.toFixed(1);$('am').style.width=Math.min(100,lm/20*100)+'%';
   $('gv').textContent=Math.round(rm);$('gm').style.width=Math.min(100,rm/800*100)+'%';
 
-  const runOn=mode==='run'||mode==='lobby',swingOn=mode==='saber'||mode==='tennis'||mode==='lobby';
+  const runOn=mode==='run'||mode==='lobby',swingOn=(mode==='saber'||mode==='tennis'||mode==='lobby'||mode==='magic')&&!chgOn;
 
   /* 걸음: 가속 피크 */
   const s=st.sm=st.sm*.4+lm*.6;
@@ -162,7 +192,7 @@ addEventListener('devicemotion',e=>{
       if(sv<st.swingPeak*.45||now-st.swingT>500){
         st.swingOn=false;st.lastSwing=now;const a1=curAim(),a0=st.swingStart||a1;
         send({t:'swing',p:Math.round(st.swingPeak),y0:+a0.y.toFixed(1),p0:+a0.p.toFixed(1),y1:+a1.y.toFixed(1),p1:+a1.p.toFixed(1)});
-        flash('⚔️ 휘두름','#ff4d6d');try{navigator.vibrate&&navigator.vibrate(25)}catch(e){}
+        if(mode==='magic'){flash('🔮 발사','#fff');HAP.play('cast',{ty:el.ty,lv:1})}else{flash('⚔️ 휘두름','#ff4d6d');HAP.play('swing')}
       }
     }
   }else if(st.swingOn&&now-st.lastSwing<=320)st.swingOn=false;
