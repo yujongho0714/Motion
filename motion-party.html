@@ -122,4 +122,5 @@ function hud(){ctx.textBaseline='top';ctx.textAlign='left';ctx.font=`900 ${Math.
  if(lm){ctx.fillStyle='#7df';for(const i of[0,11,12,13,14,15,16,23,24,25,26,27,28])ctx.fillRect(x0+(1-lm[i].x)*bw-2,y0+lm[i].y*bh2-2,4,4)}
  if(sensorOn){ctx.textAlign='left';ctx.font='13px system-ui,sans-serif';ctx.fillStyle='#fff';ctx.fillText('센서 '+lastSensor,12,H-24)}}
 requestAnimationFrame(frame);
-</script></body></html>
+</script><script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body></html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>선수 등록</title>
+<style>
+html,body{margin:0;min-height:100%;background:#12182f;color:#fff;font-family:"Pretendard","Noto Sans KR",system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:22px 16px 48px;display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:28px;font-weight:900}p,small{margin:0;color:#aab3dd;line-height:1.6;font-size:14px}
+.box{background:#1d2547;border:2px solid #34407a;border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input,select{flex:1;min-width:0;background:#12182f;color:#fff;border:2px solid #34407a;border-radius:10px;padding:10px;font-size:16px}
+button{border:2px solid #34407a;background:transparent;color:#fff;padding:9px 12px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer}
+button.y{background:#ffd43b;color:#1a1500;border:0;font-weight:900}
+.dot{width:14px;height:14px;border-radius:50%;flex:none;border:1px solid #fff6}
+.bar{height:8px;background:#12182f;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:#ffd43b}
+#cam{display:none;flex-direction:column;gap:8px}#cam video{width:100%;border-radius:12px;transform:scaleX(-1);background:#000}
+</style></head><body><main>
+<a href="index.html" style="color:#aab3dd;font-size:14px;text-decoration:none">← 게임 선택</a>
+<h1>🧑 선수 등록</h1>
+<p>이름과 띠를 등록하고 얼굴을 찍어 두면, 모션 대결에서 얼굴을 알아보고 이름·띠·레벨이 떠요. 게임이 끝나면 경험치와 기록이 쌓여요.</p>
+<div class="box"><div class="row"><input id="nm" maxlength="10" placeholder="이름"><select id="bt"></select><button class="y" id="add">추가</button></div></div>
+<div id="cam" class="box"><video id="v" playsinline muted></video><div class="row"><button class="y" id="snap">📸 찰칵 (정면으로 보고)</button><button id="cls">닫기</button></div><small id="cm"></small></div>
+<div id="list" style="display:flex;flex-direction:column;gap:10px"></div>
+<div class="box"><div class="row"><button id="exp">백업 저장</button><button id="imp">백업 불러오기</button><input type="file" id="fl" accept=".json" hidden></div>
+<small>얼굴 정보는 이 폰/태블릿에만 저장돼요(서버로 보내지 않아요). 아이들 얼굴이라서 보호자 동의를 받고 쓰시고, 필요 없으면 삭제하세요. 기기를 바꾸면 백업 파일로 옮겨요.</small></div>
+</main>
+<script src="jd-profile.js"></script>
+<script>
+const $=id=>document.getElementById(id),B=JDP.BELTS;let cur=null,stream=null;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('bt').innerHTML=B.map((b,i)=>`<option value="${i}">${b}</option>`).join('');
+function draw(){const a=JDP.all().sort((x,y)=>y.xp-x.xp);$('list').innerHTML=a.length?a.map((p,i)=>{const L=JDP.lv(p.xp),lo=JDP.need(L-1),hi=JDP.need(L),pc=Math.min(100,(p.xp-lo)/(hi-lo)*100);
+ return `<div class="box"><div class="row"><b>${i+1}위</b><span class="dot" style="background:${JDP.BC[p.belt]}"></span><b style="flex:1;font-size:18px">${esc(p.name)}</b><span>Lv ${L}</span></div>
+ <div class="bar"><i style="width:${pc}%"></i></div><small>경험치 ${p.xp} / ${hi} · 얼굴 ${p.face.length}장 · 최고기록 ${Object.entries(p.best).map(([g,s])=>g+' '+s).join(', ')||'없음'}</small>
+ <div class="row"><button data-f="${p.id}">📷 얼굴 등록</button><select data-b="${p.id}">${B.map((b,j)=>`<option value="${j}"${j==p.belt?' selected':''}>${b}</option>`).join('')}</select><button data-d="${p.id}">삭제</button></div></div>`}).join(''):'<p>아직 등록된 선수가 없어요.</p>'}
+$('add').onclick=()=>{const n=$('nm').value.trim();if(!n)return;JDP.add(n,$('bt').value);$('nm').value='';draw()};
+$('list').onclick=async e=>{const f=e.target.dataset.f,d=e.target.dataset.d;
+ if(d&&confirm('삭제할까요? 경험치와 기록도 사라져요.')){JDP.del(d);draw()}
+ if(f){cur=f;$('cam').style.display='flex';$('cm').textContent='카메라와 얼굴 AI를 불러오는 중…';
+  try{stream=stream||await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});$('v').srcObject=stream;await $('v').play();await JDP.loadFace();$('cm').textContent='준비됐어요. 정면을 보고 찰칵! (3~5장 찍으면 더 잘 알아봐요)'}catch(x){$('cm').textContent='못 켰어요: 카메라는 https 주소에서만 되고 인터넷이 필요해요.'}}};
+$('list').onchange=e=>{if(e.target.dataset.b){JDP.upd(e.target.dataset.b,p=>p.belt=+e.target.value);draw()}};
+$('snap').onclick=async()=>{try{const r=(await JDP.detect($('v'))).sort((a,b)=>b.w-a.w)[0];if(!r){$('cm').textContent='얼굴이 안 보여요. 밝은 곳에서 정면으로 봐 주세요.';return}
+ JDP.upd(cur,p=>{p.face.push(r.d);if(p.face.length>5)p.face.shift()});$('cm').textContent='저장됐어요! 한 장 더 찍거나 닫기를 눌러요.';draw()}catch(x){$('cm').textContent='실패했어요. 다시 눌러 주세요.'}};
+$('cls').onclick=()=>{$('cam').style.display='none';if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}};
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(JDP.all())],{type:'application/json'}));a.download='motion-players.json';a.click()};
+$('imp').onclick=()=>$('fl').click();
+$('fl').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());if(!Array.isArray(a)||!a.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Array.isArray(p.face)))throw 0;if(confirm('지금 기록을 이 백업으로 바꿀까요?')){JDP.save(a.map(p=>({id:p.id.slice(0,20),name:p.name.slice(0,10),belt:+p.belt||0,xp:+p.xp||0,best:p.best&&typeof p.best==='object'?p.best:{},hist:Array.isArray(p.hist)?p.hist.slice(-30):[],face:p.face.filter(f=>Array.isArray(f)&&f.length===128)})));draw()}}catch(x){alert('백업 파일이 올바르지 않아요.')}};
+draw();
+</script><script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body></html>

@@ -4,12 +4,16 @@
 <title>모션 게임</title>
 <style>
 html,body{margin:0;min-height:100%;background:#12182f;color:#fff;font-family:"Pretendard","Noto Sans KR",system-ui,sans-serif}
-main{max-width:560px;margin:0 auto;padding:36px 18px 48px;display:flex;flex-direction:column;gap:16px}
+main{max-width:560px;margin:0 auto;padding:30px 18px 48px;display:flex;flex-direction:column;gap:14px}
 h1{margin:0;font-size:clamp(30px,7vw,46px);font-weight:900}
 p{margin:0;color:#aab3dd;line-height:1.6;font-size:15px}
-a.card{display:flex;gap:16px;align-items:center;text-decoration:none;color:#fff;background:#1d2547;border:2px solid #34407a;border-radius:16px;padding:18px}
+.tabs{display:flex;gap:8px}
+.tab{flex:1;border:2px solid #34407a;background:transparent;color:#fff;padding:11px 4px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer}
+.tab.on{background:#fff;color:#12182f;border-color:#fff}
+.pane{display:none;flex-direction:column;gap:14px}.pane.on{display:flex}
+a.card{display:flex;gap:16px;align-items:center;text-decoration:none;color:#fff;background:#1d2547;border:2px solid #34407a;border-radius:16px;padding:16px}
 a.card:active{transform:scale(.98)}
-.ico{flex:none;width:84px;height:84px;display:flex;align-items:center;justify-content:center;font-size:44px;background:#12182f;border-radius:12px}
+.ico{flex:none;width:84px;height:84px;display:flex;align-items:center;justify-content:center;font-size:44px;background:#12182f;border-radius:12px;overflow:hidden}
 .px{background:#12182f url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABUAAAAVCAYAAACpF6WWAAAAyElEQVR4nNWTMRqCMAxGEz4/kUWu4q6rV9BjlMFjOOgxyhVcy+5VdBFd4lSthbZpdPFtlPRB/yYIQoiI/DVERAAA/IVsIJcK9+fT4P1usc6TWuGYzKfgSmPCuqygLqu3lJMRp8ZlklMc4nK/fTxnHZ/LH0ntFIRQRlPTtXnSr34pJFVGs9ql6drXxKRAKz2utsEY3A8flhsAYIypMppi0pjcxWYvbv7Y5RUA8aP7zKezZE327V8ffVIubikrH0OUaSgubnuKNj4BEt1Ree/SjIQAAAAASUVORK5CYII=) no-repeat center;background-size:84px 84px;image-rendering:pixelated}
 h2{margin:0 0 4px;font-size:20px;font-weight:800}
 .card p{font-size:14px}
@@ -17,7 +21,16 @@ small{color:#7f8ab8;font-size:13px;line-height:1.6}
 </style></head><body><main>
 <h1>모션 게임</h1>
 <p>카메라 앞에서 몸을 움직여 즐기는 게임이에요. 폰은 가로로 세우고, 전신이 보이게 2~3m 떨어져 주세요.</p>
-<a class="card" href="belt-run.html"><div class="ico px" aria-hidden="true"></div><div><h2>띠 러너</h2><p>띠 색 캐릭터로 달리며 점프하고 발차기로 적을 쳐요. 1명.</p></div></a>
-<a class="card" href="balloon.html"><div class="ico" aria-hidden="true">🎈</div><div><h2>모션 대결</h2><p>풍선, 과일 베기, 유성 중 골라서 최대 4명이 겨뤄요.</p></div></a>
+<div class="tabs"><button class="tab" data-t="body">🥋 몸 동작</button><button class="tab" data-t="hand">👋 손 반응</button><button class="tab" data-t="party">🎉 파티</button><button class="tab" data-t="me">🧑 선수</button></div>
+<div class="pane" id="body"><a class="card" href="belt-run.html"><div class="ico px" aria-hidden="true"></div><div><h2>띠 러너</h2><p>띠 색 캐릭터로 달리며 점프하고 발차기로 적을 쳐요. 1명.</p></div></a><a class="card" href="balloon.html?g=dodge"><div class="ico"><div style="width:86px;height:76px;background:url(mon/NC_nd_0163/Idle-Anim.png) 0 0/603px 608px;image-rendering:pixelated"></div></div><div><h2>몬스터 피하기</h2><p>위에서 떨어지는 몬스터를 몸으로 피해요. 최대 4명.</p></div></a></div><div class="pane" id="hand"><a class="card" href="balloon.html?g=mon"><div class="ico"><div style="width:112px;height:76px;background:url(mon/NC_nd_0353/Idle-Anim.png) 0 0/674px 608px;image-rendering:pixelated"></div></div><div><h2>몬스터 잡기</h2><p>튀어나오는 몬스터를 손발로 잡아요. 최대 4명.</p></div></a><a class="card" href="balloon.html?g=balloon"><div class="ico">🎈</div><div><h2>풍선</h2><p>올라오는 풍선을 터뜨려요. 금색은 3점!</p></div></a><a class="card" href="balloon.html?g=fruit"><div class="ico">🍉</div><div><h2>과일 베기</h2><p>과일을 베고 💣은 피해요.</p></div></a><a class="card" href="balloon.html?g=meteor"><div class="ico">☄️</div><div><h2>유성</h2><p>떨어지는 유성을 부숴요.</p></div></a></div><div class="pane" id="party"><a class="card" href="motion-party.html"><div class="ico">🥁</div><div><h2>모션 파티</h2><p>리듬 동작과 테니스. 제미타 센서도 연결할 수 있어요.</p></div></a></div>
+<div class="pane" id="me"><a class="card" href="players.html"><div class="ico">🧑</div><div><h2>선수 등록 · 기록</h2><p>이름·띠·얼굴을 등록하고 경험치와 기록을 봐요.</p></div></a><div id="rk" style="display:flex;flex-direction:column;gap:8px"></div></div>
 <small>카메라는 https 주소에서만 켜져요. 처음 시작할 때 AI 모델을 내려받아서 인터넷이 필요해요.</small>
-</main></body></html>
+</main>
+<script src="jd-profile.js"></script>
+<script>
+const T=[...document.querySelectorAll('.tab')],P=[...document.querySelectorAll('.pane')];
+function show(k){if(!P.some(p=>p.id===k))k='body';T.forEach(t=>t.classList.toggle('on',t.dataset.t===k));P.forEach(p=>p.classList.toggle('on',p.id===k));try{history.replaceState(null,'','#'+k)}catch(e){}}
+T.forEach(t=>t.onclick=()=>show(t.dataset.t));show(location.hash.slice(1));
+const rk=document.getElementById('rk');rk.innerHTML=JDP.all().sort((a,b)=>b.xp-a.xp).slice(0,10).map((p,i)=>{const e=document.createElement('div');e.style.cssText='display:flex;gap:10px;align-items:center;background:#1d2547;border-radius:12px;padding:10px 14px';const n=document.createElement('b');n.textContent=`${i+1}위 ${p.name}`;n.style.flex='1';const t=document.createElement('span');t.style.color='#aab3dd';t.textContent=`${JDP.BELTS[p.belt]} · Lv${JDP.lv(p.xp)} · ${p.xp}XP`;e.append(n,t);return e.outerHTML}).join('');
+</script><script>if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body></html>
