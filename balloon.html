@@ -158,14 +158,14 @@ function frame(now){
     ctx.strokeStyle=c;ctx.lineWidth=Math.max(3,H*.006);ctx.lineCap='round';ctx.shadowColor=c;ctx.shadowBlur=LOW?0:(14);
     for(const k of PoseLandmarker.POSE_CONNECTIONS){
       if(k.start<11&&k.end<11)continue;
-      if((lm[k.start].visibility||0)<.3||(lm[k.end].visibility||0)<.3)continue;
+      if((lm[k.start].visibility||0)<.5||(lm[k.end].visibility||0)<.5)continue;
       ctx.beginPath();ctx.moveTo(P[k.start][0],P[k.start][1]);ctx.lineTo(P[k.end][0],P[k.end][1]);ctx.stroke();
     }
     ctx.fillStyle=c;ctx.beginPath();ctx.arc(P[0][0],P[0][1],Math.max(8,H*.02),0,6.28);ctx.fill();ctx.shadowBlur=LOW?0:(0);
     for(const i of HIT){
-      if((lm[i].visibility||0)<.3)continue;
+      if((lm[i].visibility||0)<.55||lm[i].x<0||lm[i].x>1||lm[i].y<0||lm[i].y>1)continue;
       const key=ids[pi]*100+i;seen.add(key);let t=trails.get(key);if(!t){t={c,p:[]};trails.set(key,t)}
-      const pv=t.p.length&&now-t.p[t.p.length-1].t<120?t.p[t.p.length-1]:null;t.c=c;t.p.push({x:P[i][0],y:P[i][1],t:now});const q=[P[i][0],P[i][1]];q.pv=pv?[pv.x,pv.y]:null;pts.push(q);
+      const pv=t.p.length&&now-t.p[t.p.length-1].t<120?t.p[t.p.length-1]:null;t.c=c;t.p.push({x:P[i][0],y:P[i][1],t:now});const q=[P[i][0],P[i][1]];q.pv=pv?[pv.x,pv.y]:null;const o0=t.p.find(e=>now-e.t<=150)||t.p[0];if(Math.hypot(P[i][0]-o0.x,P[i][1]-o0.y)>=H*.03)pts.push(q);
     }
   });
   for(const[k,t]of trails){
