@@ -51,7 +51,7 @@ let W,H,game='balloon',zones=2,facing='user',curF=null,stream=null,pose=null,ac=
 let state='menu',tStart=0,tEnd=0,lastT=0,lastVT=-1,lms=[],score=[],combo=[],lastHit=[],sp=[],objs=[],parts=[],rings=[],texts=[],trails=new Map(),shake=0,flash=null;
 
 let LOW=false,fa=0,fn=0,pz=0,tk=[],tkN=0;
-const MONS=[["NC_nd_0089", 76, 62, 6, 10], ["NC_nd_0138", 62, 66, 6, 10], ["NC_nd_0151", 64, 62, 6, 10], ["NC_nd_0163", 68, 60, 7, 10], ["NC_nd_0199", 50, 42, 6, 10], ["NC_nd_0310", 58, 42, 6, 10], ["NC_nd_0353", 68, 46, 6, 10], ["NC_nd_0534", 60, 66, 6, 10], ["NC_nd_0622", 54, 42, 6, 10], ["NC_nd_0725", 70, 58, 6, 10], ["NC_nd_0729", 84, 62, 6, 10], ["NC_nd_0741", 50, 44, 8, 10]].map(([k,w,h,n,d])=>{const m={w,h,n,d,idle:new Image(),hurt:new Image()};m.idle.src=`mon/${k}/Idle-Anim.png`;m.hurt.src=`mon/${k}/Hurt-Anim.png`;return m}),bodyX=[],names=[];
+const MONS=[["NC_nd_0089", 76, 62, 6, 10], ["NC_nd_0138", 62, 66, 6, 10], ["NC_nd_0151", 64, 62, 6, 10], ["NC_nd_0163", 68, 60, 7, 10], ["NC_nd_0199", 50, 42, 6, 10], ["NC_nd_0310", 58, 42, 6, 10], ["NC_nd_0353", 68, 46, 6, 10], ["NC_nd_0534", 60, 66, 6, 10], ["NC_nd_0622", 54, 42, 6, 10], ["NC_nd_0725", 70, 58, 6, 10], ["NC_nd_0729", 84, 62, 6, 10], ["NC_nd_0741", 50, 44, 8, 10]].map(([k,w,h,n,d])=>{const m={w,h,n,d,idle:new Image(),hurt:new Image()};m.idle.src=`mon/${k}/Idle-Anim.png`;m.hurt.src=`mon/${k}/Hurt-Anim.png`;return m}),bodyX=[];let names=[];
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
 addEventListener('resize',resize);resize();
 {const q=new URLSearchParams(location.search).get('g');if(GAMES[q]){game=q;sel('g',document.querySelector('[data-g="'+q+'"]'))}}
