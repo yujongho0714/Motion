@@ -45,7 +45,7 @@ import {PoseLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@medi
 const BASE="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const MODEL="https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
 const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d'),vid=$('vid');
-const COLORS=['#ff4d6d','#4dabff','#ffd43b','#51e08a'],HIT=[15,16,19,20,27,28,31,32],FR=['🍉','🍊','🍎','🍇','🍍','🍓'],DUR=60,COUNT=3;
+const COLORS=['#ff4d6d','#4dabff','#ffd43b','#51e08a'],HIT=[15,16,27,28],FR=['🍉','🍊','🍎','🍇','🍍','🍓'],DUR=60,COUNT=3;
 const GAMES={balloon:'올라오는 풍선을 손발로 터뜨려요. 금색 풍선은 3점!',fruit:'날아오르는 과일을 베요. 💣은 건드리면 -3점!',meteor:'떨어지는 유성을 부숴요. 바닥에 닿으면 -1점!',mon:'튀어나오는 몬스터를 손발로 잡아요. 빨리 잡을수록 좋아요!',dodge:'위에서 떨어지는 몬스터를 몸으로 피해요. 피하면 +1, 맞으면 -2점!'};
 let W,H,game='balloon',zones=2,facing='user',curF=null,stream=null,pose=null,ac=null;
 let state='menu',tStart=0,tEnd=0,lastT=0,lastVT=-1,lms=[],score=[],combo=[],lastHit=[],sp=[],objs=[],parts=[],rings=[],texts=[],trails=new Map(),shake=0,flash=null;
@@ -63,7 +63,7 @@ function sel(k,b){document.querySelectorAll(`[data-${k}]`).forEach(x=>x.classLis
 
 async function loadModel(){
   const fs=await FilesetResolver.forVisionTasks(BASE);
-  const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:"VIDEO",numPoses:4});
+  const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:"VIDEO",numPoses:4,minPoseDetectionConfidence:.65,minPosePresenceConfidence:.65,minTrackingConfidence:.65});
   try{pose=await PoseLandmarker.createFromOptions(fs,o("GPU"))}catch(e){pose=await PoseLandmarker.createFromOptions(fs,o("CPU"))}
 }
 async function openCam(){
@@ -141,7 +141,7 @@ function frame(now){
   requestAnimationFrame(frame);
   if(vid.readyState<2||!vid.videoWidth)return;
   const raw=Math.min(.05,(now-lastT)/1000);lastT=now;const dt=pz?0:raw;if(pz){tStart+=raw*1000;tEnd+=raw*1000}else{fa+=raw;if(++fn===90){if(fa/90>.04)LOW=true;fa=0;fn=0}}
-  if(pose&&vid.currentTime!==lastVT){lastVT=vid.currentTime;try{lms=pose.detectForVideo(vid,now).landmarks||[]}catch(e){}}
+  if(pose&&vid.currentTime!==lastVT){lastVT=vid.currentTime;try{lms=(pose.detectForVideo(vid,now).landmarks||[]).filter(l=>(l[11].visibility||0)>.5&&(l[12].visibility||0)>.5)}catch(e){}}
   const vw=vid.videoWidth,vh=vid.videoHeight,s=Math.max(W/vw,H/vh),ox=(W-vw*s)/2,oy=(H-vh*s)/2,zw=W/zones;
   const map=p=>[W-(ox+p.x*vw*s),oy+p.y*vh*s];
   ctx.save();
@@ -162,10 +162,21 @@ function frame(now){
       ctx.beginPath();ctx.moveTo(P[k.start][0],P[k.start][1]);ctx.lineTo(P[k.end][0],P[k.end][1]);ctx.stroke();
     }
     ctx.fillStyle=c;ctx.beginPath();ctx.arc(P[0][0],P[0][1],Math.max(8,H*.02),0,6.28);ctx.fill();ctx.shadowBlur=LOW?0:(0);
+    const sh=Math.max(H*.12,Math.hypot(P[11][0]-P[12][0],P[11][1]-P[12][1])),cx=(P[11][0]+P[12][0])/2,cy=(P[11][1]+P[12][1])/2;
     for(const i of HIT){
-      if((lm[i].visibility||0)<.55||lm[i].x<0||lm[i].x>1||lm[i].y<0||lm[i].y>1)continue;
-      const key=ids[pi]*100+i;seen.add(key);let t=trails.get(key);if(!t){t={c,p:[]};trails.set(key,t)}
-      const pv=t.p.length&&now-t.p[t.p.length-1].t<120?t.p[t.p.length-1]:null;t.c=c;t.p.push({x:P[i][0],y:P[i][1],t:now});const q=[P[i][0],P[i][1]];q.pv=pv?[pv.x,pv.y]:null;const o0=t.p.find(e=>now-e.t<=150)||t.p[0];if(Math.hypot(P[i][0]-o0.x,P[i][1]-o0.y)>=H*.03)pts.push(q);
+      if((lm[i].visibility||0)<.6||lm[i].x<0||lm[i].x>1||lm[i].y<0||lm[i].y>1)continue;
+      const key=ids[pi]*100+i;seen.add(key);let t=trails.get(key);if(!t){t={c,p:[],f:null,ft:0,n:0};trails.set(key,t)}
+      let x=P[i][0],y=P[i][1];
+      if(t.f&&now-t.ft<200){const d=Math.hypot(x-t.f[0],y-t.f[1]);
+        if(d>H*.4){t.p.length=0;t.f=null;t.n=0;continue}
+        const a=d<H*.012?.2:d<H*.05?.45:.8;x=t.f[0]+(x-t.f[0])*a;y=t.f[1]+(y-t.f[1])*a}
+      else t.n=0;
+      t.f=[x,y];t.ft=now;t.n++;t.c=c;
+      const pv=t.p.length&&now-t.p[t.p.length-1].t<120?t.p[t.p.length-1]:null;
+      const rx=x-cx,ry=y-cy;t.p.push({x,y,t:now,rx,ry});
+      const q=[x,y];q.pv=pv?[pv.x,pv.y]:null;
+      const o0=t.p.find(e=>now-e.t<=150)||t.p[0];
+      if(t.n>=3&&Math.hypot(rx-o0.rx,ry-o0.ry)>=Math.max(H*.045,sh*.5))pts.push(q);
     }
   });
   for(const[k,t]of trails){

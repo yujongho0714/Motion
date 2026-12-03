@@ -29,7 +29,7 @@ const play=n=>{try{const a=S[n].cloneNode();a.volume=.8;a.play()}catch(e){}};
 const GAMES={rhythm:'박자에 맞춰 나오는 동작을 해요. 점프, 숙이기, 옆으로 피하기, 주먹, 발차기가 섞여 나와요. 노트가 파란 선에 닿을 때 해요!',tennis:'날아오는 공을 팔을 휘둘러 쳐 보내요. 랠리를 길게 이어 가요. 목숨은 3개예요.'};
 const T=21,TILE=(c,r,x,y,w)=>ctx.drawImage(CH,c*T,r*T,T,T,x-w/2,y-w,w,w);
 let W,H,game='rhythm',facing='user',curF=null,stream=null,pose=null,ac=null,state='menu',lastT=0,lastVT=-1,lm=null,TH=30,lastSensor=0,sensorOn=false,keys={};
-let calib=0,bx=.5,by=.3,bh=.25,st={lane:0,duck:false},cd={},ev=[],parts=[],shake=0,flash=null,score=0,combo=0,maxCombo=0,hp=100,msgs=[],wr=[{x:0,y:0,v:0,on:0},{x:0,y:0,v:0,on:0}],G={};
+let ay0=-1,PZ=[],calib=0,bx=.5,by=.3,bh=.25,st={lane:0,duck:false},cd={},ev=[],parts=[],shake=0,flash=null,score=0,combo=0,maxCombo=0,hp=100,msgs=[],wr=[{x:0,y:0,v:0,on:0},{x:0,y:0,v:0,on:0}],G={};
 function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0);ctx.imageSmoothingEnabled=false}
 addEventListener('resize',resize);resize();$('sub').textContent=GAMES[game];
 document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{game=b.dataset.g;$('sub').textContent=GAMES[game];sel('g',b)});
@@ -43,24 +43,28 @@ addEventListener('keydown',e=>{const m={ArrowLeft:'left',ArrowRight:'right',' ':
 const SV='0000185a-0000-1010-2013-5a454d495465',SC='00005a10-0000-1010-2013-5a454d495465';
 $('sbtn').onclick=async()=>{try{const d=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'ZEMITA'}],optionalServices:[SV]});const s=await d.gatt.connect(),sv=await s.getPrimaryService(SV),c=await sv.getCharacteristic(SC);await c.startNotifications();
  c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;let m=0;for(let i=0;i<v.byteLength;i++)m=Math.max(m,v.getUint8(i));lastSensor=m;if(m>=TH&&ok('sensor',.25)&&state==='play')fire('sensor')});sensorOn=true;$('sbtn').textContent='센서 연결됨'}catch(e){$('msg').textContent='센서 연결 실패: '+(e.message||e)}};
-async function loadModel(){const fs=await FilesetResolver.forVisionTasks(BASE);const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:"VIDEO",numPoses:1});try{pose=await PoseLandmarker.createFromOptions(fs,o("GPU"))}catch(e){pose=await PoseLandmarker.createFromOptions(fs,o("CPU"))}}
+async function loadModel(){const fs=await FilesetResolver.forVisionTasks(BASE);const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:"VIDEO",numPoses:1,minPoseDetectionConfidence:.65,minPosePresenceConfidence:.65,minTrackingConfidence:.65});try{pose=await PoseLandmarker.createFromOptions(fs,o("GPU"))}catch(e){pose=await PoseLandmarker.createFromOptions(fs,o("CPU"))}}
 async function openCam(){if(stream&&curF===facing)return;if(stream)stream.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:960},height:{ideal:540}},audio:false});curF=facing;vid.srcObject=stream;await vid.play()}
 $('go').onclick=async()=>{const b=$('go');b.disabled=true;$('msg').textContent='카메라와 AI를 불러오는 중이에요…';
  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();document.documentElement.requestFullscreen?.().catch(()=>{});await openCam();if(!pose)await loadModel();$('ui').style.display='none';start()}
  catch(e){$('msg').textContent='시작하지 못했어요: '+(e.message||e)+' · 카메라는 https 주소에서만 켜지고, 인터넷도 필요해요.'}b.disabled=false};
 function start(){score=combo=maxCombo=0;hp=100;parts=[];msgs=[];ev=[];cd={};calib=1.5;st={lane:0,duck:false};shake=0;flash=null;G={};(game==='rhythm'?initR:initT)();state='play';lastT=performance.now();play('fight')}
 function end(){state='menu';$('title').textContent=`${score}점!`;$('sub').textContent=game==='rhythm'?`최고 콤보 ${maxCombo}`:`랠리 최고 ${maxCombo}번`;$('go').textContent='다시 하기';$('ui').style.display='flex'}
+const SM=[];
+function smooth(L,t){for(let i=0;i<L.length;i++){const p=L[i],s=SM[i];if(!s||t-s.t>300){SM[i]={x:p.x,y:p.y,z:p.z,v:p.visibility,t};continue}
+ const d=Math.hypot(p.x-s.x,p.y-s.y),a=d<.012?.25:d<.05?.5:.85;s.x+=(p.x-s.x)*a;s.y+=(p.y-s.y)*a;s.z+=(p.z-s.z)*a;s.v=p.visibility;s.t=t}
+ return SM.map(s=>({x:s.x,y:s.y,z:s.z,visibility:s.v}))}
 function read(t,dt){
  if(!pose||vid.currentTime===lastVT)return;lastVT=vid.currentTime;let r;try{r=pose.detectForVideo(vid,t)}catch(e){return}
- lm=r.landmarks&&r.landmarks[0]||null;if(!lm)return;
+ lm=r.landmarks&&r.landmarks[0]||null;if(!lm||!(lm[11].visibility>.5&&lm[12].visibility>.5)){lm=null;return}lm=smooth(lm,t);const hpOk=lm[23].visibility>.5&&lm[24].visibility>.5;
  const mx=1-(lm[11].x+lm[12].x)/2,sy=(lm[11].y+lm[12].y)/2,hpy=(lm[23].y+lm[24].y)/2,h=Math.max(.08,hpy-sy);
- [15,16].forEach((i,k)=>{const w=wr[k],x=(1-lm[i].x)*W,y=lm[i].y*H,ds=Math.max(.016,dt);w.v=w.on?Math.hypot(x-w.x,y-w.y)/ds:0;w.x=x;w.y=y;w.on=lm[i].visibility>.4?1:0});
- if(calib>0){bx=mx;by=sy;bh=h;return}
+ [15,16].forEach((i,k)=>{const w=wr[k],x=(1-lm[i].x)*W,y=lm[i].y*H,ds=Math.max(.016,(t-(w.t||t))/1000),dd=Math.hypot(x-w.x,y-w.y);w.v=w.on&&dd<H*.5?dd/ds:0;w.x=x;w.y=y;w.t=t;w.on=lm[i].visibility>.6?1:0});
+ if(calib>0){bx=mx;by=sy;bh=h;ay0=(lm[27].visibility>.6&&lm[28].visibility>.6)?(lm[27].y+lm[28].y)/2:-1;return}
  const l=mx<bx-.09?-1:mx>bx+.09?1:0;if(l!==st.lane){st.lane=l;if(l===-1)fire('left');if(l===1)fire('right')}
- const d=sy>by+bh*.22;if(d&&!st.duck)fire('duck');st.duck=d;
- if(sy<by-bh*.22&&ok('jump',.7))fire('jump');
- const a=Math.min(lm[27].visibility>.4?lm[27].y:9,lm[28].visibility>.4?lm[28].y:9);if(a<hpy+bh*.95&&ok('kick',.5))fire('kick');
- for(const [i,s] of[[15,11],[16,12]])if(lm[i].visibility>.5&&lm[i].z-lm[s].z<-.38&&ok('punch',.4))fire('punch');
+ const d=hpOk&&sy>by+bh*.22;if(d&&!st.duck)fire('duck');st.duck=d;
+ if(hpOk&&sy<by-bh*.22&&ok('jump',.7))fire('jump');
+ const a=Math.min(lm[27].visibility>.6?lm[27].y:9,lm[28].visibility>.6?lm[28].y:9);if(hpOk&&ay0>0&&a<hpy+bh*.95&&ay0-a>bh*.45&&ok('kick',.5))fire('kick');
+ [[15,11],[16,12]].forEach(([i,s],k)=>{const rz=lm[i].z-lm[s].z,pz=PZ[k];PZ[k]={v:rz,t};if(lm[i].visibility>.6&&pz&&t-pz.t<260&&pz.v-rz>.1&&rz<-.38&&ok('punch',.4))fire('punch')});
  if(Math.abs(sy-by)<bh*.1)by+=(sy-by)*.03;
 }
 function fx(x,y,n,sz){for(let i=0;i<n;i++){const a=Math.random()*6.28,s=80+Math.random()*240;parts.push({im:i%3?STAR:SMOKE,l:.6,m:.6,x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-80,s:sz*(.5+Math.random()*.6)})}parts.push({im:RING,l:.4,m:.4,x,y,s:sz,grow:sz*5})}
