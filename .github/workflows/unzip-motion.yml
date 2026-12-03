@@ -2,25 +2,44 @@ name: unzip-motion
 on:
   push:
     paths:
-      - 'motion_upload.zip'
-      - '.github/workflows/unzip-motion.yml'
+      - '*.zip'
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: unzip-motion
+  cancel-in-progress: false
 jobs:
   unzip:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - name: unzip
+        run: |
           set -e
-          if [ ! -f motion_upload.zip ]; then echo "zip 없음 - 종료"; exit 0; fi
-          unzip -o -q motion_upload.zip
-          rm motion_upload.zip
-          rm -rf .github/.github
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "루트에 zip 없음 - 종료"; exit 0; fi
+          for z in "${zips[@]}"; do
+            echo "풀기: $z"
+            tmp=$(mktemp -d)
+            unzip -o -q "$z" -d "$tmp"
+            rm -rf "$tmp/__MACOSX"
+            src="$tmp"
+            n=$(find "$tmp" -mindepth 1 -maxdepth 1 | wc -l)
+            if [ "$n" -eq 1 ]; then
+              one=$(find "$tmp" -mindepth 1 -maxdepth 1)
+              if [ -d "$one" ] && [ "$(basename "$one")" != ".github" ]; then src="$one"; fi
+            fi
+            rm -rf "$src/.github"
+            cp -a "$src"/. .
+            rm -f "$z"
+            rm -rf "$tmp"
+          done
+          git add -A
+          if git diff --cached --quiet; then echo "변경 없음"; exit 0; fi
           git config user.email "noreply@github.com"
           git config user.name "unzip-bot"
-          git add -A
-          git commit -m "motion: 게임 탭 메뉴 + 몬스터 게임 업데이트" || exit 0
-          git pull --rebase origin main
-          git push origin main
+          git commit -m "unzip: ${zips[*]}"
+          git pull --rebase origin "${{ github.ref_name }}"
+          git push origin "HEAD:${{ github.ref_name }}"
